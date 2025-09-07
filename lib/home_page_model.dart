@@ -4,13 +4,24 @@ class HomePageModel extends ValueNotifier<LazyHomePage> {
   HomePageModel() : super(InitialHomePageData(0, 'Home Page'));
 
   void loadData() {
-
     final state = value;
-    if(state is InitialHomePageData){
-      print('Loading data...');
+    if (state is InitialHomePageData) {
       value = state.load();
     }
+  }
 
+  void loadSection(SectionId id) {
+    final state = value;
+    if (state is LoadedHomePageData) {
+      value = state.loadSection(id);
+    }
+  }
+
+  void loadItem(ItemId id, SectionId sectionId) {
+    final state = value;
+    if (state is LoadedHomePageData) {
+      value = state.loadItem(id, sectionId);
+    }
   }
 }
 
@@ -24,61 +35,117 @@ sealed class LazyHomePage {
 class InitialHomePageData extends LazyHomePage {
   InitialHomePageData(super.title, super.version);
 
-  LazyHomePage load() {
-    return LoadedHomePageData(
-      version + 1,
-      title,
-      rows: [
-        InitialRowData('row 1'),
-        InitialRowData('row 2'),
-        InitialRowData('row 3'),
-      ],
-    );
-  }
+  LazyHomePage load() => LoadedHomePageData(
+    version + 1,
+    title,
+    sections: List.generate(
+      50,
+      (index) => InitialRowData('row $index', SectionId(index)),
+    ),
+  );
 }
 
 class LoadedHomePageData extends LazyHomePage {
-  final List<RowData> rows;
+  final List<SectionData> sections;
 
-  LoadedHomePageData(super.version, super.title, {this.rows = const []});
+  LoadedHomePageData(super.version, super.title, {this.sections = const []});
+
+  LazyHomePage loadSection(SectionId id) => LoadedHomePageData(
+    version + 1,
+    title,
+    sections:
+        sections
+            .map(
+              (row) =>
+                  (row is InitialRowData && row.sectionId == id)
+                      ? row.loadItems()
+                      : row,
+            )
+            .toList(),
+  );
+
+  LazyHomePage loadItem(ItemId id, SectionId sectionId) => LoadedHomePageData(
+    version + 1,
+    title,
+    sections:
+        sections
+            .map(
+              (section) =>
+                  (section is LoadedRowData && section.sectionId == sectionId)
+                      ? section.loadItem(id)
+                      : section,
+            )
+            .toList(),
+  );
 }
 
-sealed class RowData {
+extension type SectionId(int value) {}
+extension type ItemId(String value) {}
+
+sealed class SectionData {
+  final SectionId sectionId;
   final String name;
 
-  RowData(this.name);
+  SectionData(this.name, this.sectionId);
 }
 
-enum LazyLoadingState { initial, loading, loaded, error }
+class InitialRowData extends SectionData {
+  InitialRowData(super.name, super.sectionId);
 
-sealed class Lazy<T> {}
-
-abstract class LazyInitial<T> extends Lazy<T> {
-  LazyInitial();
-
-  Lazy<T> load();
+  SectionData loadItems() => LoadedRowData(
+    name,
+    sectionId,
+    'Description for $sectionId',
+    List.generate(
+      10,
+      (index) => InitialItemData(
+        ItemId('$sectionId.$index'),
+        sectionId,
+      ),
+    ),
+  );
 }
 
-abstract class LazyLoading<T> extends Lazy<T> {
-  LazyLoading();
+class LoadedRowData extends SectionData {
+  final String description;
+  final List<ItemData> items;
 
-  Lazy<T> loaded();
+  LoadedRowData(super.name, super.sectionId, this.description, this.items);
+
+  SectionData loadItem(ItemId id) => LoadedRowData(
+    name,
+    sectionId,
+    description,
+    items
+        .map(
+          (item) =>
+              (item is InitialItemData && item.id == id) ? item.load() : item,
+        )
+        .toList(),
+  );
 }
 
-abstract class LazyLoaded<T> extends Lazy<T> {
-  LazyLoaded();
+sealed class ItemData {
+  final SectionId sectionId;
+  final ItemId id;
+
+  ItemData(this.id, this.sectionId);
 }
 
-class InitialRowData extends RowData {
-  InitialRowData(super.name);
+class InitialItemData extends ItemData {
+  InitialItemData(super.id, super.sectionId);
+
+  ItemData load() => LoadedItemData(
+    id,
+    sectionId,
+    'Loaded $id',
+    'Description for $id',
+  );
 }
 
-class LoadingRowData extends RowData {
-  LoadingRowData(super.name);
-}
-
-class LoadedRowData extends RowData {
+class LoadedItemData extends ItemData {
+  final String name;
   final String description;
 
-  LoadedRowData(super.name, this.description);
+  LoadedItemData(super.id, super.sectionId, this.name, this.description);
 }
